@@ -1,0 +1,16 @@
+[project]
+name = "breakout"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "gymnasium[atari]",
+    "numpy",
+    "torch",
+    "ale_py",
+    "black"
+]
+
+[tool.black]
+line-length = 100
