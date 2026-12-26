@@ -111,6 +111,7 @@ def collect_experience(
     agent_steps: int,
     reset: bool,
     device: torch.device,
+    preview=None,
 ) -> EpisodeInfo:
     action_map = {0: 0, 1: 2, 2: 3}  # network action to env action, noop, right, left
     lives = info.lives
@@ -152,6 +153,8 @@ def collect_experience(
         info.terminated = terminated
         info.truncated = truncated
         info.reward += int(float(reward))
+        if preview is not None and (agent_steps + i + 1) % 10 == 0:
+            preview(env)
         if terminated or truncated:
             break
     return info
@@ -201,7 +204,9 @@ def train(
     reset = True
     while True:
         previous_steps = info.steps
-        info = collect_experience(env, policy, memory, hp, info, agent_steps, reset, device)
+        info = collect_experience(
+            env, policy, memory, hp, info, agent_steps, reset, device, preview
+        )
         agent_steps += info.steps - previous_steps
         reset = info.truncated or info.terminated
         if reset:

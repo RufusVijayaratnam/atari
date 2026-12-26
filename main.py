@@ -1,14 +1,18 @@
-import gymnasium as gym
+from argparse import ArgumentParser
+
 import ale_py
-import pygame
-import torch
-from dqn import DQN, train, Memory
-from hyperparameters import Hyperparameters
+import gymnasium as gym
 import mlflow
+import torch
+
+from dqn import DQN, Memory, train
+from hyperparameters import Hyperparameters
 from logger import start_mlflow_logging
 
 
 def render_preview(env):
+    import pygame
+
     if not pygame.display.get_init():
         return
     for event in pygame.event.get():
@@ -22,16 +26,37 @@ def render_preview(env):
     pygame.display.flip()
 
 
+def create_argparser() -> ArgumentParser:
+    parser = ArgumentParser(description="Train a DQN agent on Atari Breakout.")
+    parser.add_argument(
+        "--mode", choices=["train"], default="train", help="Run mode (default: train)"
+    )
+    parser.add_argument("--run", default="breakout-base", help="MLflow run name")
+    parser.add_argument(
+        "--device", choices=["cuda", "cpu"], help="Training device (default: CUDA if available)"
+    )
+    parser.add_argument("--headless", action="store_true", help="Train without a preview window")
+    return parser
+
+
 def main():
+    args = create_argparser().parse_args()
     hp = Hyperparameters()
-    with start_mlflow_logging("atari/breakout", "breakout-base"):
+    with start_mlflow_logging("atari/breakout", args.run):
         mlflow.log_params(hp.model_dump())
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
         dqn = DQN(hp).to(device)
         memory = Memory(hp, device)
         optim = torch.optim.Adam(dqn.parameters(), lr=hp.learning_rate)
 
-        with gym.make("ALE/Breakout-v5", obs_type="grayscale", render_mode="rgb_array") as env:
+        render_mode = None if args.headless else "rgb_array"
+        with gym.make("ALE/Breakout-v5", obs_type="grayscale", render_mode=render_mode) as env:
+            if args.headless:
+                train(optim, env, dqn, memory, hp, device)
+                return
+
+            import pygame
+
             try:
                 pygame.display.set_mode((480, 630))
                 pygame.display.set_caption("Breakout training")
