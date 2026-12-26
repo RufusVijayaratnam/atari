@@ -1,24 +1,27 @@
 import torch
 import torch.nn as nn
 from cnn import CNN
+from hyperparameters import Hyperparameters
 import random
 import gymnasium as gym
 import ale_py
+from dataclasses import dataclass
 
 
 class DQN(nn.Module):
-    def __init__(self):
+    def __init__(self, hp: Hyperparameters):
         super().__init__()
-        self.m = nn.Sequential(CNN(), nn.LazyLinear(512), nn.ReLU(), nn.LazyLinear(3))
+        self.m = nn.Sequential(CNN(hp), nn.LazyLinear(hp.hidden_dim), nn.ReLU(), nn.LazyLinear(3))
 
     def forward(self, x):
         return self.m(x)
 
 
 class Memory:
-    def __init__(self, capacity: int, device: torch.device):
+    def __init__(self, hp: Hyperparameters, device: torch.device):
         self.device = device
-        self.capacity = capacity
+        self.capacity = hp.replay_capacity
+        self.frame_stack = hp.frame_stack
         self.frames = torch.zeros((self.capacity, 210, 160), dtype=torch.uint8, device=device)
         self.rewards = torch.zeros((self.capacity,), dtype=torch.float32, device=device)
         self.actions = torch.zeros((self.capacity,), dtype=torch.uint8, device=device)
@@ -28,7 +31,6 @@ class Memory:
         self.idx = 0
         self.size = 0
         self.rollout_idx = 0
-        self.agent_steps = 0
 
     def append(
         self,
@@ -45,7 +47,6 @@ class Memory:
             self.rewards[current] = reward
             self.terminations[current] = terminated
             self.truncated[current] = truncated
-            self.agent_steps += 1
 
         self.size = min(self.size + 1, self.capacity)
         self.frames[self.idx, :] = next_state
@@ -60,9 +61,7 @@ class Memory:
         indices is shape (1,) for the indices we want to build state for
         Responsiblity of callers to pass valid indices that don't cause read across rollout boundaries
         """
-        hist_offsets = torch.tensor(
-            [-3, -2, -1, 0], dtype=indices.dtype, device=indices.device
-        ).repeat(indices.shape[0], 1)
+        hist_offsets = torch.arange(1 - self.frame_stack, 1, device=indices.device)
         frame_indices = indices.reshape(-1, 1) + hist_offsets
         return self.frames[frame_indices].to(dtype=torch.float32) / 255
 
@@ -74,13 +73,13 @@ class Memory:
         starts = (ordered[1:] - ordered[:-1]).nonzero().flatten() + 1
         starts = torch.cat([starts.new_tensor([0]), starts, starts.new_tensor([self.size])])
         lengths = starts.diff()
-        valid_lengths = (lengths - 4).clamp(min=0)
+        valid_lengths = (lengths - self.frame_stack).clamp(min=0)
 
         episodes = torch.multinomial(valid_lengths.to(torch.float32), batch, replacement=True)
 
         offsets = (torch.rand(batch, device=self.frames.device) * valid_lengths[episodes]).long()
 
-        samples = (starts[episodes] + 3 + offsets + oldest) % self.capacity
+        samples = (starts[episodes] + self.frame_stack - 1 + offsets + oldest) % self.capacity
         states = self.get_state(samples)
         next_states = self.get_state((samples + 1) % self.capacity)
         rewards = self.rewards[samples]
@@ -91,20 +90,39 @@ class Memory:
         return states, rewards, actions, terminations, truncations, next_states
 
 
+@dataclass
+class EpisodeInfo:
+    lives: int = 5
+    reward: int = 0
+    steps: int = 0
+    terminated: bool = False
+    truncated: bool = False
+
+
 @torch.no_grad()
-def rollout(env, dqn, memory, eps, max_rollout_length, device, preview=None):
+def collect_experience(
+    env: gym.Env,
+    dqn: torch.nn.Module,
+    memory: Memory,
+    hp: Hyperparameters,
+    info: EpisodeInfo,
+    agent_steps: int,
+    reset: bool,
+    device: torch.device,
+) -> EpisodeInfo:
     action_map = {0: 0, 1: 2, 2: 3}  # network action to env action, noop, right, left
+    lives = info.lives
+    if reset:
+        observation, env_info = env.reset()
+        lives = env_info["lives"]
+        if hp.frame_stack > 1:
+            memory.append(torch.tensor(observation, device=device, dtype=torch.uint8))
+        for _ in range(max(1, hp.frame_stack - 1)):
+            observation, _, _, _, _ = env.step(1)
+            memory.append(torch.tensor(observation, device=device, dtype=torch.uint8))
 
-    episode_reward = 0.0
-    observation, info = env.reset()
-    lives = info["lives"]
-    memory.append(torch.tensor(observation, device=device, dtype=torch.uint8))
-    for _ in range(3):  # to build history of 3 + current state
-        observation, reward, _, _, _ = env.step(1)
-        episode_reward += reward
-        memory.append(torch.tensor(observation, dtype=torch.float32))
-
-    for i in range(max_rollout_length - 4):
+    for i in range(hp.steps_per_update):
+        eps = decay_eps(hp.eps_init, agent_steps + i, hp.eps_final, hp.eps_decay_steps)
         state = memory.get_state(torch.tensor([memory.idx - 1]))
         qvs = dqn(state).squeeze(0)
         if random.uniform(0, 1) < eps:
@@ -112,36 +130,53 @@ def rollout(env, dqn, memory, eps, max_rollout_length, device, preview=None):
         else:
             action_idx = int(torch.argmax(qvs).item())
         action = action_map[action_idx]
-        observation, reward, terminated, truncated, info = env.step(action)
-        if info["lives"] < lives and not (terminated or truncated):
-            observation, fire_reward, terminated, truncated, info = env.step(1)
+        observation, reward, terminated, truncated, env_info = env.step(action)
+        info.lives = env_info["lives"]
+        if info.lives < lives and not (terminated or truncated):
+            observation, fire_reward, terminated, truncated, env_info = env.step(1)
             reward += fire_reward
 
-        lives = info["lives"]
-        truncated = truncated or i == max_rollout_length - 5
-        episode_reward += reward
+        lives = env_info["lives"]
+        info.steps += 1
+        truncated = truncated or info.steps == hp.max_rollout_length
 
         memory.append(
             next_state=torch.tensor(observation, dtype=torch.float32),
             action=action_idx,
-            reward=reward,
+            reward=int(float(reward)),
             terminated=terminated,
             truncated=truncated,
         )
-        if preview is not None and memory.agent_steps % 10 == 0:
-            preview(env)
+        info.terminated = terminated
+        info.truncated = truncated
+        info.reward += int(float(reward))
         if terminated or truncated:
             break
-    return episode_reward
+    return info
 
 
-def log_episode(memory, reward, eps, loss=None):
-    status = "warmup" if loss is None else f"loss={loss:.6g}"
-    print(
-        f"episode={memory.rollout_idx} agent_steps={memory.agent_steps} "
-        f"reward={reward:g} epsilon={eps:.4f} {status}",
-        flush=True,
+def train_step(
+    optim: torch.optim.Optimizer,
+    policy: torch.nn.Module,
+    target_policy: torch.nn.Module,
+    memory: Memory,
+    hp: Hyperparameters,
+):
+    optim.zero_grad()
+    states, rewards, actions, terminations, _, next_states = memory.sample_transitions(
+        hp.batch_size
     )
+    qvs = policy(states)
+    with torch.no_grad():
+        qvs_n = target_policy(next_states)
+        y = torch.where(terminations, rewards, rewards + hp.gamma * torch.max(qvs_n, dim=-1).values)
+    q_pred = torch.gather(qvs, dim=-1, index=actions.reshape(-1, 1).long()).squeeze(-1)
+    loss = ((y - q_pred) ** 2).mean()
+    loss.backward()
+    optim.step()
+    with torch.no_grad():
+        for pp, tp in zip(policy.parameters(), target_policy.parameters()):
+            tp.lerp_(pp, hp.tau)
 
 
 def train(
@@ -149,42 +184,26 @@ def train(
     env: gym.Env,
     policy: torch.nn.Module,
     memory: Memory,
-    rollouts_per_backprop,
-    gamma,
-    eps,
-    max_rollout_length,
-    device,
+    hp: Hyperparameters,
+    device: torch.device,
     preview=None,
 ):
-    eps_init = eps
+    agent_steps = 0
     with torch.no_grad():
-        policy(torch.zeros(1, 4, 210, 160, device=device))  # init lazy linear
-    target_policy: torch.nn.Module = DQN().to(device=device)
+        policy(torch.zeros(1, hp.frame_stack, *memory.frames.shape[1:], device=device))
+    target_policy = DQN(hp).to(device)
     target_policy.load_state_dict(policy.state_dict())
-    tau = 0.005
-    for _ in range(16):
-        reward = rollout(env, policy, memory, eps, max_rollout_length, device, preview)
-        log_episode(memory, reward, eps)
+    info = EpisodeInfo()
+    reset = True
     while True:
-        optim.zero_grad()
-        reward = rollout(env, policy, memory, eps, max_rollout_length, device, preview)
-        # backprop
-        states, rewards, actions, terminations, _, next_states = memory.sample_transitions(512)
-        qvs = policy(states)
-        with torch.no_grad():
-            qvs_n = target_policy(next_states)
-            y = torch.where(
-                terminations, rewards, rewards + gamma * torch.max(qvs_n, dim=-1).values
-            )
-        q_pred = torch.gather(qvs, dim=-1, index=actions.reshape(-1, 1).long()).squeeze(-1)
-        loss = ((y - q_pred) ** 2).mean()
-        loss.backward()
-        optim.step()
-        with torch.no_grad():
-            for pp, tp in zip(policy.parameters(), target_policy.parameters()):
-                tp.lerp_(pp, tau)
-        log_episode(memory, reward, eps, loss.item())
-        eps = decay_eps(eps_init, memory.agent_steps, 0.01, 100_000)
+        previous_steps = info.steps
+        info = collect_experience(env, policy, memory, hp, info, agent_steps, reset, device)
+        agent_steps += info.steps - previous_steps
+        reset = info.truncated or info.terminated
+        if reset:
+            info = EpisodeInfo()
+        if agent_steps > hp.warmup_steps:
+            train_step(optim, policy, target_policy, memory, hp)
 
 
 def decay_eps(initial, steps, final, final_steps) -> float:
