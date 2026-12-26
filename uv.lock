@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 
 [[package]]
@@ -53,6 +53,7 @@ dependencies = [
     { name = "black" },
     { name = "gymnasium", extra = ["atari"] },
     { name = "numpy" },
+    { name = "pygame-ce" },
     { name = "torch" },
 ]
 
@@ -62,6 +63,7 @@ requires-dist = [
     { name = "black" },
     { name = "gymnasium", extras = ["atari"] },
     { name = "numpy" },
+    { name = "pygame-ce", specifier = ">=2.5.9" },
     { name = "torch" },
 ]
 
@@ -119,30 +121,30 @@ wheels = [
 
 [package.optional-dependencies]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-cuda-runtime", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-cufft", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-nvjitlink", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
+    { name = "nvidia-cufile", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-cuda-cupti", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-cusparse", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-nvjitlink", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-nvjitlink", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-cuda-nvrtc", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-nvtx", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
 ]
 
 [[package]]
@@ -540,6 +542,28 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/b8/8d/c3b0840a40572d99481fdec63432d5c628be59b9757f1c94252c6196a8b6/platformdirs-4.16.0.tar.gz", hash = "sha256:95b650a05a7ff99a7b1dc618e19ae3fd4711431d0bd42fef3ece7d4014b6a2ef", size = 90767, upload-time = "2026-12-18T00:04:30.806Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f3/6a/0fa5bfa0587d7d9285b6d07bfbd1b27bd73cfd934119bd58998e77550c4d/platformdirs-4.16.0-py3-none-any.whl", hash = "sha256:b1e850499b77dd0c1d949a34c72f54efa964c59e66eb94bcc9ea05ceeb33dc18", size = 95660, upload-time = "2026-12-18T00:04:29.487Z" },
+]
+
+[[package]]
+name = "pygame-ce"
+version = "2.5.9"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1f/13/2280636da97b21bba4affc29b924c4f1ca1700cf2e0b16d34946e3faefb3/pygame_ce-2.5.9.tar.gz", hash = "sha256:3c5fc2def54d7efa57cdbfb8ab00db8f36625d3fc24240aa25798bdaab04b1d0", size = 5303726, upload-time = "2026-12-24T06:20:02.156Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/40/3c/1ae28b4f1222397877a2ffdc99230afa2281dc8db6022cc116fbffc508ff/pygame_ce-2.5.9-cp314-cp314-macosx_10_15_universal2.whl", hash = "sha256:8f02eac548f6e64f9fed237a52389e2ead53bcc654f878f54393b77543beb7f1", size = 16965306, upload-time = "2026-12-24T06:19:06.829Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/18/30d53f92c516196151e3053f6bf7ec8e517a15345301b39e937fa2ff728b/pygame_ce-2.5.9-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:fdb5d6566434c8320374650a23558f49280a3c6fa9cf64f7e00a362908df6e12", size = 12253467, upload-time = "2026-12-24T06:19:09.724Z" },
+    { url = "https://files.pythonhosted.org/packages/28/f4/4c6fbaa85e1c663c93847cb4fff4b77e775aff0538ca321c9b046fd451c3/pygame_ce-2.5.9-cp314-cp314-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:b1235bcef380239ef035e15c3097f65d917bd3abc4ea0a69f95780116c90f0a1", size = 12841751, upload-time = "2026-12-24T06:19:13.118Z" },
+    { url = "https://files.pythonhosted.org/packages/59/7f/c5f601d3790a1e689cadda26fb273dee4eae830a0e8f47b804000896fe28/pygame_ce-2.5.9-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:cede42ded455999e678ef7593e6baed6274d0010b66c64f40fd5c44db4951205", size = 12373102, upload-time = "2026-12-24T06:19:15.79Z" },
+    { url = "https://files.pythonhosted.org/packages/43/0a/eb272cd1068d61a576e2ccde83079413064e07e59ee643b2e6f1e7592074/pygame_ce-2.5.9-cp314-cp314-win32.whl", hash = "sha256:f37bd4628e98113f2f7ec2361eff61fa253abb409802537988cdf6cb9ffac541", size = 9325285, upload-time = "2026-12-24T06:19:18.353Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/29/deab82fac6d2f97d425aa2dbd6644d363a134b31ee8ecf749e9a30656634/pygame_ce-2.5.9-cp314-cp314-win_amd64.whl", hash = "sha256:9ae2f53d4da3131bbb826e10dcc8d4652fe133c74f83418be9d9cd353db6482a", size = 9913658, upload-time = "2026-12-24T06:19:21.042Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/dd/1a780b8680b35069257877db49b24a71e3cf31366749542ec17e941a4d10/pygame_ce-2.5.9-cp314-cp314-win_arm64.whl", hash = "sha256:bb708f9f18e8d5b0bfd0238289bb610d343c7701fbfddf3bb597721ef88e8f49", size = 10512175, upload-time = "2026-12-24T06:19:23.706Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/3e/c7485f266c31f018c5851e25ba67a81043ee1b982b91b87fab8c5fdfe2a2/pygame_ce-2.5.9-cp315-cp315-macosx_10_15_universal2.whl", hash = "sha256:448e72303d13c49486f60769ca2448dc80ff05273121003cdd577e0d2d836edb", size = 16964589, upload-time = "2026-12-24T06:19:27.032Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/d2/73872220584f9133fff7d6430e1e6ddfb8335dd215fc3328bebfddd4f74e/pygame_ce-2.5.9-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:5aac68e3846467e7a58473090c0649ccada901fd53b77ad0aa6ee9b0e18c89c0", size = 12253564, upload-time = "2026-12-24T06:19:30.027Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/e4/aa164d68d60ade818e8afde600e50e91e90b341bb1b8de520950a3500ee7/pygame_ce-2.5.9-cp315-cp315-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:aa15bf1b1c288f5fdb629c237f6232c5e0205fa59f15ef2dfcf107d47cea1cbf", size = 12840884, upload-time = "2026-12-24T06:19:32.927Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/77/2876393c5eda4772c92593d687c2bddccf067e0a4a9c7b3ad4d158c258eb/pygame_ce-2.5.9-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:3afb0af39e71126a0419dbe4c54be0648f1b117ff7fe741a74fc0dc2fd234518", size = 12373508, upload-time = "2026-12-24T06:19:35.963Z" },
+    { url = "https://files.pythonhosted.org/packages/69/1e/67928a29520bdfd50cd326b79cc8c8d26ff081932243b41d3dadd07a7a6a/pygame_ce-2.5.9-cp315-cp315-win32.whl", hash = "sha256:bb75f9dac46e289daa151ebdfeaaf941246488f84b70ab8ff8d595b110ccec8f", size = 9325179, upload-time = "2026-12-24T06:19:38.537Z" },
+    { url = "https://files.pythonhosted.org/packages/08/58/df276a1b19681452930a7b20d65a3e1efe2ec57b2fd69931f92c10a96978/pygame_ce-2.5.9-cp315-cp315-win_amd64.whl", hash = "sha256:b10c32ae082e3b28f6ba692f119c9d5bffb29ff6b4998d3a143c4dcdedfb3b71", size = 9913060, upload-time = "2026-12-24T06:19:41.358Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/48/61f63166e0b6d6ab56b777a23c28bc2c12dbebda3a3f97d1140ad361e6ad/pygame_ce-2.5.9-cp315-cp315-win_arm64.whl", hash = "sha256:bd68d0a93e0b368301dce74f19a32fec9186ab4439b488dbce8d1811e586d64d", size = 10511860, upload-time = "2026-12-24T06:19:44.144Z" },
 ]
 
 [[package]]

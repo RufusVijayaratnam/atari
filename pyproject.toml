@@ -9,7 +9,8 @@ dependencies = [
     "numpy",
     "torch",
     "ale_py",
-    "black"
+    "black",
+    "pygame-ce>=2.5.9",
 ]
 
 [tool.black]
