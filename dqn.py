@@ -6,7 +6,9 @@ import random
 import gymnasium as gym
 import ale_py
 from dataclasses import dataclass
+from time import time_ns
 import mlflow
+from mlflow.entities import Metric
 from codetiming import Timer
 
 
@@ -195,6 +197,10 @@ def train(
     device: torch.device,
     preview=None,
 ):
+    run = mlflow.active_run()
+    if run is None:
+        raise RuntimeError("Training requires an active MLflow run")
+    client = mlflow.MlflowClient()
     agent_steps = 0
     with torch.no_grad():
         policy(torch.zeros(1, hp.frame_stack, *memory.frames.shape[1:], device=device))
@@ -205,37 +211,56 @@ def train(
     episode_timer = Timer(logger=None)
     if device.type == "cuda":
         torch.cuda.synchronize(device)
+    metrics: list[Metric] = []
     episode_timer.start()
-    while True:
-        previous_steps = info.steps
-        with Timer(logger=None) as collection_timer:
-            info = collect_experience(
-                env, policy, memory, hp, info, agent_steps, reset, device, preview
+    prev_log_step = 0
+    try:
+        while True:
+            previous_steps = info.steps
+            with Timer(logger=None) as collection_timer:
+                info = collect_experience(
+                    env, policy, memory, hp, info, agent_steps, reset, device, preview
+                )
+                if device.type == "cuda":
+                    torch.cuda.synchronize(device)
+            agent_steps += info.steps - previous_steps
+            timestamp = time_ns() // 1_000_000
+            metrics.append(
+                Metric("perf/collection_ms", collection_timer.last * 1000, timestamp, agent_steps)
             )
-            if device.type == "cuda":
-                torch.cuda.synchronize(device)
-        agent_steps += info.steps - previous_steps
-        metrics = {"perf/collection_ms": collection_timer.last * 1000}
 
-        if agent_steps > hp.warmup_steps:
-            with Timer(logger=None) as train_timer:
-                metrics["train/loss"] = train_step(optim, policy, target_policy, memory, hp)
-            metrics["perf/train_step_ms"] = train_timer.last * 1000
+            if agent_steps > hp.warmup_steps:
+                with Timer(logger=None) as train_timer:
+                    loss = train_step(optim, policy, target_policy, memory, hp)
+                metrics.append(Metric("train/loss", loss, timestamp, agent_steps))
+                metrics.append(
+                    Metric("perf/train_step_ms", train_timer.last * 1000, timestamp, agent_steps)
+                )
 
-        reset = info.truncated or info.terminated
-        if reset:
-            metrics.update(
-                {
-                    "train/episode_length": info.steps,
-                    "train/reward": info.reward,
-                    "train/epsilon": info.epsilon,
-                    "train/steps_per_second": info.steps / episode_timer.stop(),
-                }
-            )
-        mlflow.log_metrics(metrics, step=agent_steps)
-        if reset:
-            info = EpisodeInfo()
-            episode_timer.start()
+            reset = info.truncated or info.terminated
+            if reset:
+                steps_per_second = info.steps / episode_timer.stop()
+                metrics.extend(
+                    [
+                        Metric("train/episode_length", info.steps, timestamp, agent_steps),
+                        Metric("train/reward", info.reward, timestamp, agent_steps),
+                        Metric("train/epsilon", info.epsilon, timestamp, agent_steps),
+                        Metric("train/steps_per_second", steps_per_second, timestamp, agent_steps),
+                    ]
+                )
+                info = EpisodeInfo()
+                episode_timer.start()
+            if agent_steps - prev_log_step >= hp.log_frequency:
+                with Timer(logger=None) as logging_timer:
+                    client.log_batch(run_id=run.info.run_id, metrics=metrics)
+                prev_log_step = agent_steps
+                metrics = [
+                    Metric("perf/logging_ms", logging_timer.last * 1000, timestamp, agent_steps)
+                ]
+
+    finally:
+        if metrics:
+            client.log_batch(run_id=run.info.run_id, metrics=metrics)
 
 
 def decay_eps(initial, steps, final, final_steps) -> float:

@@ -36,6 +36,8 @@ class Hyperparameters(BaseModel):
         (64, 3, 1),
     )
 
+    log_frequency: PositiveInt = 10_000
+
     @model_validator(mode="after")
     def validate_replay_capacity(self) -> Self:
         if self.replay_capacity <= self.frame_stack:
