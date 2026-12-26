@@ -7,6 +7,7 @@ import gymnasium as gym
 import ale_py
 from dataclasses import dataclass
 import mlflow
+from codetiming import Timer
 
 
 class DQN(nn.Module):
@@ -161,13 +162,12 @@ def collect_experience(
 
 
 def train_step(
-    agent_steps: int,
     optim: torch.optim.Optimizer,
     policy: torch.nn.Module,
     target_policy: torch.nn.Module,
     memory: Memory,
     hp: Hyperparameters,
-):
+) -> float:
     optim.zero_grad()
     states, rewards, actions, terminations, _, next_states = memory.sample_transitions(
         hp.batch_size
@@ -178,12 +178,12 @@ def train_step(
         y = torch.where(terminations, rewards, rewards + hp.gamma * torch.max(qvs_n, dim=-1).values)
     q_pred = torch.gather(qvs, dim=-1, index=actions.reshape(-1, 1).long()).squeeze(-1)
     loss = ((y - q_pred) ** 2).mean()
-    mlflow.log_metric("train/loss", loss.item(), step=agent_steps)
     loss.backward()
     optim.step()
     with torch.no_grad():
         for pp, tp in zip(policy.parameters(), target_policy.parameters()):
             tp.lerp_(pp, hp.tau)
+    return loss.item()
 
 
 def train(
@@ -202,25 +202,40 @@ def train(
     target_policy.load_state_dict(policy.state_dict())
     info = EpisodeInfo()
     reset = True
+    episode_timer = Timer(logger=None)
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+    episode_timer.start()
     while True:
         previous_steps = info.steps
-        info = collect_experience(
-            env, policy, memory, hp, info, agent_steps, reset, device, preview
-        )
+        with Timer(logger=None) as collection_timer:
+            info = collect_experience(
+                env, policy, memory, hp, info, agent_steps, reset, device, preview
+            )
+            if device.type == "cuda":
+                torch.cuda.synchronize(device)
         agent_steps += info.steps - previous_steps
+        metrics = {"perf/collection_ms": collection_timer.last * 1000}
+
+        if agent_steps > hp.warmup_steps:
+            with Timer(logger=None) as train_timer:
+                metrics["train/loss"] = train_step(optim, policy, target_policy, memory, hp)
+            metrics["perf/train_step_ms"] = train_timer.last * 1000
+
         reset = info.truncated or info.terminated
         if reset:
-            mlflow.log_metrics(
+            metrics.update(
                 {
                     "train/episode_length": info.steps,
                     "train/reward": info.reward,
                     "train/epsilon": info.epsilon,
-                },
-                step=agent_steps,
+                    "train/steps_per_second": info.steps / episode_timer.stop(),
+                }
             )
+        mlflow.log_metrics(metrics, step=agent_steps)
+        if reset:
             info = EpisodeInfo()
-        if agent_steps > hp.warmup_steps:
-            train_step(agent_steps, optim, policy, target_policy, memory, hp)
+            episode_timer.start()
 
 
 def decay_eps(initial, steps, final, final_steps) -> float:
