@@ -12,6 +12,7 @@ dependencies = [
     "black",
     "pygame-ce>=2.5.9",
     "pydantic>=2,<3",
+    "mlflow>=3"
 ]
 
 [tool.black]

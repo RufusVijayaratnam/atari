@@ -6,6 +6,7 @@ import random
 import gymnasium as gym
 import ale_py
 from dataclasses import dataclass
+import mlflow
 
 
 class DQN(nn.Module):
@@ -95,6 +96,7 @@ class EpisodeInfo:
     lives: int = 5
     reward: int = 0
     steps: int = 0
+    epsilon: float = 0.0
     terminated: bool = False
     truncated: bool = False
 
@@ -122,10 +124,10 @@ def collect_experience(
             memory.append(torch.tensor(observation, device=device, dtype=torch.uint8))
 
     for i in range(hp.steps_per_update):
-        eps = decay_eps(hp.eps_init, agent_steps + i, hp.eps_final, hp.eps_decay_steps)
+        info.epsilon = decay_eps(hp.eps_init, agent_steps + i, hp.eps_final, hp.eps_decay_steps)
         state = memory.get_state(torch.tensor([memory.idx - 1]))
         qvs = dqn(state).squeeze(0)
-        if random.uniform(0, 1) < eps:
+        if random.uniform(0, 1) < info.epsilon:
             action_idx = int(torch.randint(0, 3, (1,)).item())
         else:
             action_idx = int(torch.argmax(qvs).item())
@@ -156,6 +158,7 @@ def collect_experience(
 
 
 def train_step(
+    agent_steps: int,
     optim: torch.optim.Optimizer,
     policy: torch.nn.Module,
     target_policy: torch.nn.Module,
@@ -172,6 +175,7 @@ def train_step(
         y = torch.where(terminations, rewards, rewards + hp.gamma * torch.max(qvs_n, dim=-1).values)
     q_pred = torch.gather(qvs, dim=-1, index=actions.reshape(-1, 1).long()).squeeze(-1)
     loss = ((y - q_pred) ** 2).mean()
+    mlflow.log_metric("train/loss", loss.item(), step=agent_steps)
     loss.backward()
     optim.step()
     with torch.no_grad():
@@ -201,9 +205,17 @@ def train(
         agent_steps += info.steps - previous_steps
         reset = info.truncated or info.terminated
         if reset:
+            mlflow.log_metrics(
+                {
+                    "train/episode_length": info.steps,
+                    "train/reward": info.reward,
+                    "train/epsilon": info.epsilon,
+                },
+                step=agent_steps,
+            )
             info = EpisodeInfo()
         if agent_steps > hp.warmup_steps:
-            train_step(optim, policy, target_policy, memory, hp)
+            train_step(agent_steps, optim, policy, target_policy, memory, hp)
 
 
 def decay_eps(initial, steps, final, final_steps) -> float:
