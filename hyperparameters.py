@@ -14,19 +14,19 @@ from pydantic import (
 class Hyperparameters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    learning_rate: PositiveFloat = 1e-3
+    learning_rate: PositiveFloat = 1e-4
     gamma: float = Field(default=0.99, ge=0, le=1)
     tau: float = Field(default=0.005, gt=0, le=1)
-    batch_size: PositiveInt = 1024
-    replay_capacity: PositiveInt = 65_536
-    warmup_steps: NonNegativeInt = 10_000
+    batch_size: PositiveInt = 32
+    replay_capacity: PositiveInt = 65_536 * 8
+    warmup_steps: NonNegativeInt = 80_000
     steps_per_update: PositiveInt = 4
     max_rollout_length: PositiveInt = 4096
-    total_agent_steps: PositiveInt = 100_000_000
+    total_agent_steps: PositiveInt = 10_000_000
 
     eps_init: float = Field(default=1.0, ge=0, le=1)
     eps_final: float = Field(default=0.01, ge=0, le=1)
-    eps_decay_steps: PositiveInt = 200_000
+    eps_decay_steps: PositiveInt = 1_000_000
 
     frame_stack: PositiveInt = 4
     hidden_dim: PositiveInt = 512
