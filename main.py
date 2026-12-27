@@ -4,6 +4,7 @@ import ale_py
 import gymnasium as gym
 import mlflow
 import torch
+from gymnasium.wrappers import AtariPreprocessing
 
 from autofire_wrapper import AutoFireWrapper
 from breakout_wrapper import BreakoutActionWrapper
@@ -49,14 +50,19 @@ def main():
     with start_mlflow_logging("atari/breakout", args.run):
         mlflow.log_params(hp.model_dump())
         device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
-        memory = Memory(hp, device)
 
         render_mode = None if args.headless else "rgb_array"
         gym.register_envs(ale_py)
-        with gym.make("ALE/Breakout-v5", obs_type="grayscale", render_mode=render_mode) as base_env:
-            env = BreakoutActionWrapper(AutoFireWrapper(base_env))
+        with gym.make(
+            "ALE/Breakout-v5", render_mode=render_mode, frameskip=1
+        ) as base_env:
+            env = BreakoutActionWrapper(AutoFireWrapper(AtariPreprocessing(base_env)))
             dqn = DQN(env.action_space, hp).to(device)
             optim = torch.optim.Adam(dqn.parameters(), lr=hp.learning_rate)
+            obs_shape = env.observation_space.shape
+            if obs_shape is None:
+                raise TypeError("Replay memory requires a fixed observation shape")
+            memory = Memory(obs_shape, hp, device)
             if args.headless:
                 train(optim, env, dqn, memory, hp, device)
                 return

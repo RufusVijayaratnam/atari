@@ -27,11 +27,11 @@ class DQN(nn.Module):
 
 
 class Memory:
-    def __init__(self, hp: Hyperparameters, device: torch.device):
+    def __init__(self, obs_shape: tuple[int, ...], hp: Hyperparameters, device: torch.device):
         self.device = device
         self.capacity = hp.replay_capacity
         self.frame_stack = hp.frame_stack
-        self.frames = torch.zeros((self.capacity, 210, 160), dtype=torch.uint8, device=device)
+        self.frames = torch.zeros((self.capacity, *obs_shape), dtype=torch.uint8, device=device)
         self.rewards = torch.zeros((self.capacity,), dtype=torch.float32, device=device)
         self.actions = torch.zeros((self.capacity,), dtype=torch.uint8, device=device)
         self.terminations = torch.full((self.capacity,), False, dtype=torch.bool, device=device)
