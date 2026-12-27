@@ -1,21 +1,26 @@
-import torch
-import torch.nn as nn
-from cnn import CNN
-from hyperparameters import Hyperparameters
 import random
-import gymnasium as gym
-import ale_py
 from dataclasses import dataclass
 from time import time_ns
+
+import gymnasium as gym
 import mlflow
-from mlflow.entities import Metric
+import torch
 from codetiming import Timer
+from mlflow.entities import Metric
+from torch import nn
+
+from cnn import CNN
+from hyperparameters import Hyperparameters
 
 
 class DQN(nn.Module):
-    def __init__(self, hp: Hyperparameters):
+    def __init__(self, action_space: gym.Space, hp: Hyperparameters):
         super().__init__()
-        self.m = nn.Sequential(CNN(hp), nn.LazyLinear(hp.hidden_dim), nn.ReLU(), nn.LazyLinear(3))
+        if not isinstance(action_space, gym.spaces.Discrete):
+            raise TypeError("DQN requires a discrete action space")
+        self.m = nn.Sequential(
+            CNN(hp), nn.LazyLinear(hp.hidden_dim), nn.ReLU(), nn.LazyLinear(int(action_space.n))
+        )
 
     def forward(self, x):
         return self.m(x)
@@ -96,7 +101,6 @@ class Memory:
 
 @dataclass
 class EpisodeInfo:
-    lives: int = 5
     reward: int = 0
     steps: int = 0
     epsilon: float = 0.0
@@ -116,39 +120,29 @@ def collect_experience(
     device: torch.device,
     preview=None,
 ) -> EpisodeInfo:
-    action_map = {0: 0, 1: 2, 2: 3}  # network action to env action, noop, right, left
-    lives = info.lives
     if reset:
-        observation, env_info = env.reset()
-        lives = env_info["lives"]
-        if hp.frame_stack > 1:
-            memory.append(torch.tensor(observation, device=device, dtype=torch.uint8))
-        for _ in range(max(1, hp.frame_stack - 1)):
-            observation, _, _, _, _ = env.step(1)
-            memory.append(torch.tensor(observation, device=device, dtype=torch.uint8))
+        observation, _ = env.reset()
+        frame = torch.as_tensor(observation, device=device, dtype=torch.uint8)
+        for _ in range(hp.frame_stack):
+            memory.append(frame)
 
-    for i in range(hp.steps_per_update):
+    remaining_steps = hp.total_agent_steps - agent_steps
+    for i in range(min(hp.steps_per_update, remaining_steps)):
         info.epsilon = decay_eps(hp.eps_init, agent_steps + i, hp.eps_final, hp.eps_decay_steps)
         state = memory.get_state(torch.tensor([memory.idx - 1]))
         qvs = dqn(state).squeeze(0)
         if random.uniform(0, 1) < info.epsilon:
-            action_idx = int(torch.randint(0, 3, (1,)).item())
+            action = int(env.action_space.sample())
         else:
-            action_idx = int(torch.argmax(qvs).item())
-        action = action_map[action_idx]
-        observation, reward, terminated, truncated, env_info = env.step(action)
-        info.lives = env_info["lives"]
-        if info.lives < lives and not (terminated or truncated):
-            observation, fire_reward, terminated, truncated, env_info = env.step(1)
-            reward += fire_reward
+            action = int(torch.argmax(qvs).item())
+        observation, reward, terminated, truncated, _ = env.step(action)
 
-        lives = env_info["lives"]
         info.steps += 1
         truncated = truncated or info.steps == hp.max_rollout_length
 
         memory.append(
             next_state=torch.tensor(observation, dtype=torch.float32),
-            action=action_idx,
+            action=action,
             reward=int(float(reward)),
             terminated=terminated,
             truncated=truncated,
@@ -204,7 +198,7 @@ def train(
     agent_steps = 0
     with torch.no_grad():
         policy(torch.zeros(1, hp.frame_stack, *memory.frames.shape[1:], device=device))
-    target_policy = DQN(hp).to(device)
+    target_policy = DQN(env.action_space, hp).to(device)
     target_policy.load_state_dict(policy.state_dict())
     info = EpisodeInfo()
     reset = True
@@ -215,7 +209,7 @@ def train(
     episode_timer.start()
     prev_log_step = 0
     try:
-        while True:
+        while agent_steps < hp.total_agent_steps:
             previous_steps = info.steps
             with Timer(logger=None) as collection_timer:
                 info = collect_experience(

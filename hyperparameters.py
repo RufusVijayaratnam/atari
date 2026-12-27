@@ -22,6 +22,7 @@ class Hyperparameters(BaseModel):
     warmup_steps: NonNegativeInt = 10_000
     steps_per_update: PositiveInt = 4
     max_rollout_length: PositiveInt = 4096
+    total_agent_steps: PositiveInt = 100_000_000
 
     eps_init: float = Field(default=1.0, ge=0, le=1)
     eps_final: float = Field(default=0.01, ge=0, le=1)
@@ -36,7 +37,7 @@ class Hyperparameters(BaseModel):
         (64, 3, 1),
     )
 
-    log_frequency: PositiveInt = 10_000
+    log_frequency: PositiveInt = 100
 
     @model_validator(mode="after")
     def validate_replay_capacity(self) -> Self:

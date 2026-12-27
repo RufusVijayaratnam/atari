@@ -5,6 +5,8 @@ import gymnasium as gym
 import mlflow
 import torch
 
+from autofire_wrapper import AutoFireWrapper
+from breakout_wrapper import BreakoutActionWrapper
 from dqn import DQN, Memory, train
 from hyperparameters import Hyperparameters
 from logger import start_mlflow_logging
@@ -21,6 +23,8 @@ def render_preview(env):
             return
 
     screen = pygame.display.get_surface()
+    if screen is None:
+        return
     frame = pygame.surfarray.make_surface(env.render().swapaxes(0, 1))
     pygame.transform.scale(frame, screen.get_size(), screen)
     pygame.display.flip()
@@ -45,12 +49,14 @@ def main():
     with start_mlflow_logging("atari/breakout", args.run):
         mlflow.log_params(hp.model_dump())
         device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
-        dqn = DQN(hp).to(device)
         memory = Memory(hp, device)
-        optim = torch.optim.Adam(dqn.parameters(), lr=hp.learning_rate)
 
         render_mode = None if args.headless else "rgb_array"
-        with gym.make("ALE/Breakout-v5", obs_type="grayscale", render_mode=render_mode) as env:
+        gym.register_envs(ale_py)
+        with gym.make("ALE/Breakout-v5", obs_type="grayscale", render_mode=render_mode) as base_env:
+            env = BreakoutActionWrapper(AutoFireWrapper(base_env))
+            dqn = DQN(env.action_space, hp).to(device)
+            optim = torch.optim.Adam(dqn.parameters(), lr=hp.learning_rate)
             if args.headless:
                 train(optim, env, dqn, memory, hp, device)
                 return
