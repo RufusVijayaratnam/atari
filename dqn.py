@@ -7,6 +7,7 @@ import mlflow
 import torch
 from codetiming import Timer
 from mlflow.entities import Metric
+from mlflow.pytorch import log_state_dict
 from torch import nn
 
 from cnn import CNN
@@ -208,6 +209,7 @@ def train(
     metrics: list[Metric] = []
     episode_timer.start()
     prev_log_step = 0
+    prev_save_step = 0
     try:
         while agent_steps < hp.total_agent_steps:
             previous_steps = info.steps
@@ -251,6 +253,14 @@ def train(
                 metrics = [
                     Metric("perf/logging_ms", logging_timer.last * 1000, timestamp, agent_steps)
                 ]
+            if (
+                agent_steps - prev_save_step >= hp.save_frequency
+                or agent_steps == hp.total_agent_steps
+            ):
+                log_state_dict(
+                    policy.state_dict(), artifact_path=f"checkpoints/policy_{agent_steps}"
+                )
+                prev_save_step = agent_steps
 
     finally:
         if metrics:

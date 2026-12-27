@@ -17,7 +17,7 @@ class Hyperparameters(BaseModel):
     learning_rate: PositiveFloat = 1e-3
     gamma: float = Field(default=0.99, ge=0, le=1)
     tau: float = Field(default=0.005, gt=0, le=1)
-    batch_size: PositiveInt = 512
+    batch_size: PositiveInt = 1024
     replay_capacity: PositiveInt = 65_536
     warmup_steps: NonNegativeInt = 10_000
     steps_per_update: PositiveInt = 4
@@ -38,6 +38,7 @@ class Hyperparameters(BaseModel):
     )
 
     log_frequency: PositiveInt = 100
+    save_frequency: PositiveInt = 100_000
 
     @model_validator(mode="after")
     def validate_replay_capacity(self) -> Self:
