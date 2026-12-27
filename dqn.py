@@ -169,11 +169,16 @@ def train_step(
     states, rewards, actions, terminations, _, next_states = memory.sample_transitions(
         hp.batch_size
     )
+    # double dqn
     qvs = policy(states)
+    q_pred = torch.gather(qvs, index=actions.reshape(-1, 1).long(), dim=-1).squeeze(-1)
     with torch.no_grad():
+        # select actions always with the online network
+        next_actions = torch.argmax(policy(next_states), dim=-1, keepdim=True)
         qvs_n = target_policy(next_states)
-        y = torch.where(terminations, rewards, rewards + hp.gamma * torch.max(qvs_n, dim=-1).values)
-    q_pred = torch.gather(qvs, dim=-1, index=actions.reshape(-1, 1).long()).squeeze(-1)
+        # evaluate q of next action with target network
+        next_action_qs = torch.gather(qvs_n, dim=-1, index=next_actions).squeeze(-1)
+        y = torch.where(terminations, rewards, rewards + hp.gamma * next_action_qs)
     loss = ((y - q_pred) ** 2).mean()
     loss.backward()
     optim.step()
